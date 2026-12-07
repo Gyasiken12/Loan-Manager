@@ -14,16 +14,209 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      activity: {
+        Row: {
+          action: string
+          actor: string | null
+          created_at: string
+          entity: string
+          entity_id: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          created_at?: string
+          entity: string
+          entity_id: string
+          id?: string
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          created_at?: string
+          entity?: string
+          entity_id?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      customers: {
+        Row: {
+          address: string
+          created_at: string
+          email: string
+          id: string
+          identification: string
+          name: string
+          phone: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string
+          created_at?: string
+          email?: string
+          id?: string
+          identification?: string
+          name: string
+          phone?: string
+        }
+        Update: {
+          address?: string
+          created_at?: string
+          email?: string
+          id?: string
+          identification?: string
+          name?: string
+          phone?: string
+        }
+        Relationships: []
+      }
+      loans: {
+        Row: {
+          created_at: string
+          customer_id: string
+          disbursed_at: string | null
+          id: string
+          interest_rate: number
+          months: number
+          paid: number
+          principal: number
+          purpose: string
+          reference: string
+          status: string
+          total_due: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          disbursed_at?: string | null
+          id?: string
+          interest_rate: number
+          months: number
+          paid?: number
+          principal: number
+          purpose?: string
+          reference?: string
+          status?: string
+          total_due?: never
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          disbursed_at?: string | null
+          id?: string
+          interest_rate?: number
+          months?: number
+          paid?: number
+          principal?: number
+          purpose?: string
+          reference?: string
+          status?: string
+          total_due?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loans_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      repayments: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          loan_id: string
+          method: string
+          payment_date: string
+          reference: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          loan_id: string
+          method?: string
+          payment_date?: string
+          reference?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          loan_id?: string
+          method?: string
+          payment_date?: string
+          reference?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "repayments_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_staff: { Args: Record<PropertyKey, never>; Returns: boolean }
+      record_repayment: {
+        Args: {
+          _amount: number
+          _date: string
+          _loan_id: string
+          _method: string
+          _reference: string
+        }
+        Returns: undefined
+      }
+      transition_loan: {
+        Args: { _id: string; _status: string }
+        Returns: undefined
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role:
+        | "admin"
+        | "loan_officer"
+        | "loan_manager"
+        | "accounts_officer"
+        | "management"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +343,14 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: [
+        "admin",
+        "loan_officer",
+        "loan_manager",
+        "accounts_officer",
+        "management",
+      ],
+    },
   },
 } as const
