@@ -15,7 +15,7 @@ npm run dev
 
 ## PostgreSQL
 
-Set `DATABASE_URL` in `.env`, then run:
+Copy `.env.example` to `.env` and set `DATABASE_URL`, then run:
 
 ```sh
 bun run db:migrate
