@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 import { Shell } from "@/components/plms/shell";
-import { Customers } from "@/components/plms/records";
+import { Customers } from "@/components/plms/customer-records";
 export const Route = createFileRoute("/customers")({
   validateSearch: z.object({ q: z.string().optional() }),
-  head: () => ({ meta: [{ title: "Customers — PLMS" }, { name: "description", content: "Customers in the Private Loan Management System." }, { property: "og:title", content: "Customers — PLMS" }, { property: "og:description", content: "Customers in the Private Loan Management System." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Customers — Loan Manager" }, { name: "description", content: "Customers in Loan Manager." }, { property: "og:title", content: "Customers — Loan Manager" }, { property: "og:description", content: "Customers in Loan Manager." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Page,
 });
 

@@ -1,41 +1,56 @@
-CREATE TYPE public.app_role AS ENUM ('admin','loan_officer','loan_manager','accounts_officer','management');
-CREATE TABLE public.user_roles (user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE, role public.app_role NOT NULL);
-GRANT SELECT ON public.user_roles TO authenticated; GRANT ALL ON public.user_roles TO service_role;
-ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;
-CREATE FUNCTION public.has_role(_user_id uuid, _role public.app_role) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_user_id AND role=_role) $$;
-REVOKE ALL ON FUNCTION public.has_role(uuid,public.app_role) FROM public,anon; GRANT EXECUTE ON FUNCTION public.has_role(uuid,public.app_role) TO authenticated,service_role;
-CREATE FUNCTION public.is_staff() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=auth.uid()) $$;
-REVOKE ALL ON FUNCTION public.is_staff() FROM public,anon; GRANT EXECUTE ON FUNCTION public.is_staff() TO authenticated;
-CREATE POLICY roles_read ON public.user_roles FOR SELECT TO authenticated USING(user_id=auth.uid() OR public.has_role(auth.uid(),'admin'));
-CREATE TABLE public.customers (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL CHECK(length(trim(name))>1), email text NOT NULL DEFAULT '', phone text NOT NULL DEFAULT '', identification text NOT NULL DEFAULT '', address text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
-GRANT SELECT,INSERT,UPDATE ON public.customers TO authenticated; GRANT ALL ON public.customers TO service_role;
-ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
-CREATE POLICY customers_read ON public.customers FOR SELECT TO authenticated USING(public.is_staff());
-CREATE POLICY customers_insert ON public.customers FOR INSERT TO authenticated WITH CHECK(public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'loan_officer'));
-CREATE POLICY customers_update ON public.customers FOR UPDATE TO authenticated USING(public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'loan_officer')) WITH CHECK(public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'loan_officer'));
-CREATE TABLE public.loans (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), reference text NOT NULL UNIQUE DEFAULT ('LN-' || upper(substr(gen_random_uuid()::text,1,8))), customer_id uuid NOT NULL REFERENCES public.customers(id), principal numeric(14,2) NOT NULL CHECK(principal>0), interest_rate numeric(7,2) NOT NULL CHECK(interest_rate>=0 AND interest_rate<=100), months integer NOT NULL CHECK(months BETWEEN 1 AND 120), total_due numeric(14,2) GENERATED ALWAYS AS (round(principal*(1+interest_rate/100),2)) STORED, paid numeric(14,2) NOT NULL DEFAULT 0 CHECK(paid>=0), status text NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending','Approved','Active','Completed','Overdue','Rejected','Returned')), purpose text NOT NULL DEFAULT '', disbursed_at date, created_at timestamptz NOT NULL DEFAULT now());
-GRANT SELECT,INSERT ON public.loans TO authenticated; GRANT ALL ON public.loans TO service_role;
-ALTER TABLE public.loans ENABLE ROW LEVEL SECURITY;
-CREATE POLICY loans_read ON public.loans FOR SELECT TO authenticated USING(public.is_staff());
-CREATE POLICY loans_insert ON public.loans FOR INSERT TO authenticated WITH CHECK((public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'loan_officer')) AND status='Pending' AND paid=0 AND disbursed_at IS NULL);
-CREATE TABLE public.repayments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), loan_id uuid NOT NULL REFERENCES public.loans(id), amount numeric(14,2) NOT NULL CHECK(amount>0), payment_date date NOT NULL DEFAULT current_date, method text NOT NULL DEFAULT 'Bank transfer' CHECK(method IN ('Bank transfer','Mobile money','Cash')), reference text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
-GRANT SELECT ON public.repayments TO authenticated; GRANT ALL ON public.repayments TO service_role;
-ALTER TABLE public.repayments ENABLE ROW LEVEL SECURITY;
-CREATE POLICY repayments_read ON public.repayments FOR SELECT TO authenticated USING(public.is_staff());
-CREATE TABLE public.activity (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor uuid, action text NOT NULL, entity text NOT NULL, entity_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
-GRANT SELECT ON public.activity TO authenticated; GRANT ALL ON public.activity TO service_role;
-ALTER TABLE public.activity ENABLE ROW LEVEL SECURITY;
-CREATE POLICY activity_read ON public.activity FOR SELECT TO authenticated USING(public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'management'));
-CREATE FUNCTION public.audit_plms() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN INSERT INTO public.activity(actor,action,entity,entity_id) VALUES(auth.uid(),TG_OP,TG_TABLE_NAME,NEW.id); RETURN NEW; END $$;
-CREATE TRIGGER customers_audit AFTER INSERT OR UPDATE ON public.customers FOR EACH ROW EXECUTE FUNCTION public.audit_plms();
-CREATE TRIGGER loans_audit AFTER INSERT OR UPDATE ON public.loans FOR EACH ROW EXECUTE FUNCTION public.audit_plms();
-CREATE TRIGGER repayments_audit AFTER INSERT ON public.repayments FOR EACH ROW EXECUTE FUNCTION public.audit_plms();
-CREATE FUNCTION public.transition_loan(_id uuid,_status text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE l public.loans; BEGIN SELECT * INTO l FROM public.loans WHERE id=_id FOR UPDATE; IF NOT FOUND THEN RAISE EXCEPTION 'Loan not found'; END IF;
-IF _status IN ('Approved','Rejected','Returned') AND l.status='Pending' THEN IF NOT(public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'loan_manager')) THEN RAISE EXCEPTION 'Manager access required'; END IF;
-ELSIF _status='Active' AND l.status='Approved' THEN IF NOT(public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'accounts_officer')) THEN RAISE EXCEPTION 'Accounts access required'; END IF;
-ELSIF _status='Pending' AND l.status='Returned' THEN IF NOT(public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'loan_officer')) THEN RAISE EXCEPTION 'Loan officer access required'; END IF;
-ELSE RAISE EXCEPTION 'Invalid loan transition'; END IF;
-UPDATE public.loans SET status=_status,disbursed_at=CASE WHEN _status='Active' THEN current_date ELSE disbursed_at END WHERE id=_id; END $$;
-REVOKE ALL ON FUNCTION public.transition_loan(uuid,text) FROM public,anon; GRANT EXECUTE ON FUNCTION public.transition_loan(uuid,text) TO authenticated;
-CREATE FUNCTION public.record_repayment(_loan_id uuid,_amount numeric,_date date,_method text,_reference text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE l public.loans; BEGIN IF NOT(public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'accounts_officer')) THEN RAISE EXCEPTION 'Accounts access required'; END IF; SELECT * INTO l FROM public.loans WHERE id=_loan_id FOR UPDATE; IF NOT FOUND OR l.status NOT IN ('Active','Overdue') THEN RAISE EXCEPTION 'Loan must be disbursed'; END IF; IF _amount IS NULL OR _amount<=0 OR _amount>l.total_due-l.paid THEN RAISE EXCEPTION 'Payment must be positive and cannot exceed the outstanding balance'; END IF; IF _date>current_date OR _date<l.disbursed_at THEN RAISE EXCEPTION 'Payment date must be between disbursement and today'; END IF; INSERT INTO public.repayments(loan_id,amount,payment_date,method,reference) VALUES(_loan_id,_amount,_date,_method,_reference); UPDATE public.loans SET paid=paid+_amount,status=CASE WHEN paid+_amount=total_due THEN 'Completed' ELSE status END WHERE id=_loan_id; END $$;
-REVOKE ALL ON FUNCTION public.record_repayment(uuid,numeric,date,text,text) FROM public,anon; GRANT EXECUTE ON FUNCTION public.record_repayment(uuid,numeric,date,text,text) TO authenticated;
+CREATE SCHEMA IF NOT EXISTS plms;
+
+CREATE TYPE plms.app_role AS ENUM (
+  'admin', 'loan_officer', 'loan_manager', 'accounts_officer', 'management'
+);
+
+CREATE TABLE plms.users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  role plms.app_role NOT NULL DEFAULT 'loan_officer',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE plms.sessions (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES plms.users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX sessions_user_id_idx ON plms.sessions(user_id);
+
+CREATE TABLE plms.customers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL CHECK(length(trim(name)) > 1),
+  email text NOT NULL DEFAULT '',
+  phone text NOT NULL DEFAULT '',
+  identification text NOT NULL DEFAULT '',
+  address text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE plms.loans (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference text NOT NULL UNIQUE DEFAULT ('LN-' || upper(substr(gen_random_uuid()::text, 1, 8))),
+  customer_id uuid NOT NULL REFERENCES plms.customers(id),
+  principal numeric(14,2) NOT NULL CHECK(principal > 0),
+  interest_rate numeric(7,2) NOT NULL CHECK(interest_rate >= 0 AND interest_rate <= 100),
+  months integer NOT NULL CHECK(months BETWEEN 1 AND 120),
+  total_due numeric(14,2) GENERATED ALWAYS AS (round(principal * (1 + interest_rate / 100), 2)) STORED,
+  paid numeric(14,2) NOT NULL DEFAULT 0 CHECK(paid >= 0),
+  status text NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending','Approved','Active','Completed','Overdue','Rejected','Returned')),
+  purpose text NOT NULL DEFAULT '',
+  disbursed_at date,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE plms.repayments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  loan_id uuid NOT NULL REFERENCES plms.loans(id),
+  amount numeric(14,2) NOT NULL CHECK(amount > 0),
+  payment_date date NOT NULL DEFAULT current_date,
+  method text NOT NULL DEFAULT 'Bank transfer',
+  reference text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);

@@ -87,8 +87,7 @@ const OFF_FOR_SHADCN_UI = [
 ];
 
 /**
- * Rules turned off per file, for three starter files and the two sign-in helpers Lovable can
- * add. Remove a rule once its file meets it.
+ * Rules turned off for files that need temporary exceptions.
  */
 const OFF_FOR_FILES = {
   "src/lib/error-capture.ts": [
@@ -137,23 +136,9 @@ export default {
     ".roo/**",
     ".windsurf/**",
     ".workspace/**",
-    // Lovable keeps project settings here.
-    ".lovable/**",
-    // Lovable Cloud, Lovable Auth, Lovable Emails and the AI Gateway CLI rewrite these files,
-    // so edits do not last.
-    "src/integrations/supabase/**",
-    "src/integrations/lovable/**",
-    "src/integrations/lovable-client.ts",
-    "src/integrations/lovable.server.ts",
-    "src/routes/lovable/email/**",
-    "src/routes/email/unsubscribe.ts",
-    "src/lib/email-templates/**",
-    "src/generated/ai-gateway/models.d.ts",
-    "src/generated/ai-gateway/models.d.cts",
     // The database tool keeps `drizzle/schema.ts` as a placeholder next to the SQL migrations.
     "drizzle/**",
     // Edge functions run on Deno, with types this project's `tsconfig.json` does not load.
-    "supabase/functions/**",
     // Companion apps are separate packages.
     "expo/**",
     "mobile/**",

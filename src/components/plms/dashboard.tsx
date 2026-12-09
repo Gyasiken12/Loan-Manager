@@ -1,24 +1,348 @@
-import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { ArrowUpRight, ArrowRight, Users, Wallet, CircleDollarSign, HandCoins, Plus, CalendarDays, Download, Clock3, TriangleAlert, FileCheck2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { usePlms } from '@/lib/plms/store';
-import { can, currency, downloadCsv } from '@/lib/plms/model';
-import { PageHeading, Person, StatusBadge } from './shell';
-import { LoanForm } from './forms';
-const chartColors=['var(--primary)','var(--warning)','var(--info)','var(--destructive)'];
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  CircleDollarSign,
+  Clock3,
+  Download,
+  FileCheck2,
+  HandCoins,
+  Plus,
+  TriangleAlert,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { usePlms } from "@/lib/plms/store";
+import { can, currency, currencyTotals, downloadCsv } from "@/lib/plms/model";
+import { PageHeading, Person, StatusBadge } from "./shell";
+import { LoanForm } from "./forms";
+import { DashboardPerformance } from "./dashboard-performance";
+
+const chartColors = ["var(--primary)", "var(--warning)", "var(--info)", "var(--destructive)"];
+
 export function Dashboard() {
- const {customers,loans,repayments,today,role}=usePlms();const [form,setForm]=useState(false);const [period,setPeriod]=useState(6);
- const disbursed=loans.filter(l=>l.disbursed_at);const paid=disbursed.reduce((a,l)=>a+l.paid,0);const outstanding=disbursed.reduce((a,l)=>a+l.total_due-l.paid,0);const pending=loans.filter(l=>l.status==='Pending');const overdue=loans.filter(l=>l.status==='Overdue');const approved=loans.filter(l=>l.status==='Approved');
- const chart=Array.from({length:period},(_,i)=>{const date=new Date(`${today}T00:00:00Z`);date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()-period+1+i);const month=date.toISOString().slice(0,7);return {name:date.toLocaleDateString('en-GB',{month:'short',timeZone:'UTC'}),disbursed:loans.filter(l=>l.disbursed_at?.startsWith(month)).reduce((a,l)=>a+l.principal,0),repaid:repayments.filter(r=>r.payment_date.startsWith(month)).reduce((a,r)=>a+r.amount,0)};});
- const statuses=[{name:'Active',value:loans.filter(l=>l.status==='Active').length},{name:'Pending',value:pending.length},{name:'Completed',value:loans.filter(l=>l.status==='Completed').length},{name:'Overdue',value:overdue.length}];
- function exportPortfolio() {downloadCsv('plms-portfolio',[['Loan','Customer','Principal (GHS)','Total due (GHS)','Paid (GHS)','Outstanding (GHS)','Status'],...loans.map(l=>[l.reference,customers.find(c=>c.id===l.customer_id)?.name ?? '',l.principal,l.total_due,l.paid,l.total_due-l.paid,l.status])]);}
- return <><PageHeading title="Portfolio overview" description="A clear picture of your lending business, all in one place."><Button variant="outline" onClick={exportPortfolio}><Download/>Export report</Button>{can(role,'loan') && <Button onClick={()=>setForm(true)}><Plus/>New loan</Button>}</PageHeading>
- <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xs font-medium">Your portfolio at a glance</h2><div className="flex items-center gap-2 text-[11px] text-muted-foreground"><CalendarDays size={13}/>{new Date(`${today}T00:00:00Z`).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}<span className="ml-2 h-1 w-1 rounded-full bg-positive"/>Live overview</div></div>
- <section className="metric-grid">{[{title:'Total loans disbursed',value:currency(disbursed.reduce((a,l)=>a+l.principal,0)),icon:Wallet,tone:'positive',foot:`${disbursed.length} loans disbursed`},{title:'Repayments received',value:currency(paid),icon:CircleDollarSign,tone:'info',foot:'Total collected to date'},{title:'Outstanding balance',value:currency(outstanding),icon:HandCoins,tone:'warning',foot:`${loans.filter(l=>['Active','Overdue'].includes(l.status)).length} open loans`},{title:'Registered customers',value:String(customers.length).padStart(2,'0'),icon:Users,tone:'positive',foot:'Across your customer portfolio'}].map(item=><article className="metric-card" key={item.title}><div className="flex items-center justify-between gap-2"><h3>{item.title}</h3><span className={`metric-icon bg-${item.tone}-soft text-${item.tone}`}><item.icon size={16}/></span></div><div className="metric-value">{item.value}</div><div className="metric-foot"><ArrowUpRight size={12} className="text-positive"/>{item.foot}</div></article>)}</section>
- <div className="chart-grid"><section className="panel"><div className="panel-head"><div><h2>Loan performance</h2><p>Disbursements and recorded repayments over time</p></div><select aria-label="Chart period" className="period-picker" value={period} onChange={e=>setPeriod(Number(e.target.value))}><option value={6}>Last 6 months</option><option value={12}>Last 12 months</option></select></div><div className="flex gap-5 px-[22px] pt-5"><span className="legend"><span className="legend-dot"/>Loans disbursed</span><span className="legend"><span className="legend-dot secondary"/>Repayments received</span><span className="ml-auto text-[10px] text-muted-foreground">GHS</span></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chart} margin={{top:10,right:10,left:0,bottom:10}}><defs><linearGradient id="disbursement-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--primary)" stopOpacity={0.16}/><stop offset="100%" stopColor="var(--primary)" stopOpacity={0}/></linearGradient></defs><CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 4"/><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill:'var(--muted-foreground)',fontSize:10}} dy={8}/><YAxis axisLine={false} tickLine={false} tick={{fill:'var(--muted-foreground)',fontSize:10}} tickFormatter={value=>`${Number(value)/1000}k`} width={47}/><Tooltip formatter={(value:number)=>currency(value)}/><Area type="monotone" dataKey="disbursed" name="Disbursed" stroke="var(--primary)" strokeWidth={2.5} fill="url(#disbursement-fill)"/><Area type="monotone" dataKey="repaid" name="Repayments" stroke="var(--chart-2)" strokeWidth={2} fill="transparent"/></AreaChart></ResponsiveContainer></div></section>
- <section className="panel"><div className="panel-head"><div><h2>Loan status</h2><p>Where your portfolio stands</p></div><HandCoins size={17} className="text-muted-foreground"/></div><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={statuses.some(s=>s.value)?statuses:[{name:'No loans',value:1}]} dataKey="value" innerRadius={61} outerRadius={78} paddingAngle={4} cornerRadius={3} stroke="none" startAngle={90} endAngle={-270}>{statuses.map((s,i)=><Cell key={s.name} fill={chartColors[i] ?? 'var(--border)'}/>)}</Pie><Tooltip/></PieChart></ResponsiveContainer><div className="donut-center"><strong>{loans.length}</strong><span>Total loans</span></div></div><div className="status-legend">{statuses.map((s,i)=><div key={s.name}><span className={`h-2 w-2 rounded-sm ${i===0?'bg-primary':i===1?'bg-warning':i===2?'bg-info':'bg-destructive'}`}/>{s.name}<b>{s.value}</b></div>)}</div></section></div>
- <div className="bottom-grid"><section className="panel"><div className="panel-head pb-5"><div><h2>Recent loans</h2><p>The latest activity in your loan portfolio</p></div><Button variant="link" size="sm" asChild><Link to="/loans">View all<ArrowRight/></Link></Button></div><div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Customer</th><th>Loan amount</th><th>Status</th><th/></tr></thead><tbody>{loans.slice(0,5).map((loan,i)=><tr key={loan.id}><td><Person name={customers.find(c=>c.id===loan.customer_id)?.name ?? 'Customer'} detail={loan.reference} index={i}/></td><td className="font-medium">{currency(loan.principal)}</td><td><StatusBadge status={loan.status}/></td><td><Button variant="ghost" size="icon" asChild><Link to="/loans" search={{q:loan.reference}} aria-label={`View ${loan.reference}`}><ArrowUpRight/></Link></Button></td></tr>)}</tbody></table>{!loans.length && <p className="empty">No loans yet.</p>}</div><div className="border-t border-border px-5 py-3 text-[10px] text-muted-foreground">Showing {Math.min(loans.length,5)} of {loans.length} loans</div></section>
- <section className="panel"><div className="panel-head pb-2"><div><h2>Needs your attention</h2><p>Keep your lending operations moving</p></div><span className="status status-pending">{pending.length+overdue.length+approved.length} items</span></div>{[{title:'Pending approvals',description:`${pending.length} applications awaiting review`,count:pending.length,icon:Clock3,tone:'warning',status:'Pending'},{title:'Overdue repayments',description:`${overdue.length} loans require follow-up`,count:overdue.length,icon:TriangleAlert,tone:'destructive',status:'Overdue'},{title:'Ready for disbursement',description:`${approved.length} approved loans`,count:approved.length,icon:FileCheck2,tone:'info',status:'Approved'}].map(item=><Link to="/loans" search={{status:item.status}} className="task" key={item.title}><span className={`task-icon ${item.tone==='destructive'?'bg-danger-soft text-destructive':item.tone==='warning'?'bg-warning-soft text-warning':'bg-info-soft text-info'}`}><item.icon size={17}/></span><div className="flex-1"><h3>{item.title}</h3><p>{item.description}</p></div><ArrowRight size={15} className="text-muted-foreground"/></Link>)}<div className="mx-5 mb-5 mt-4 flex items-center gap-2 rounded-md bg-accent px-3 py-3 text-[10px] text-primary"><FileCheck2 size={14}/>Every transaction. A clear audit trail.</div></section></div><LoanForm open={form} onOpenChange={setForm}/></>;
+  const { customers, loans, repayments, today, role, settings } = usePlms();
+  const [form, setForm] = useState(false);
+  const disbursed = loans.filter((loan) => loan.disbursed_at);
+  const pending = loans.filter((loan) => loan.status === "Pending");
+  const overdue = loans.filter((loan) => loan.status === "Overdue");
+  const approved = loans.filter((loan) => loan.status === "Approved");
+  const repaymentAmounts = repayments.map((repayment) => ({
+    amount: repayment.amount,
+    currencyCode:
+      loans.find((loan) => loan.id === repayment.loan_id)?.currency_code ?? settings.currencyCode,
+  }));
+  const statuses = [
+    { name: "Active", value: loans.filter((loan) => loan.status === "Active").length },
+    { name: "Pending", value: pending.length },
+    { name: "Completed", value: loans.filter((loan) => loan.status === "Completed").length },
+    { name: "Overdue", value: overdue.length },
+  ];
+
+  function exportPortfolio() {
+    downloadCsv("plms-portfolio", [
+      ["Loan", "Customer", "Currency", "Principal", "Total due", "Paid", "Outstanding", "Status"],
+      ...loans.map((loan) => [
+        loan.reference,
+        customers.find((customer) => customer.id === loan.customer_id)?.name ?? "",
+        loan.currency_code,
+        loan.principal,
+        loan.total_due,
+        loan.paid,
+        loan.total_due - loan.paid,
+        loan.status,
+      ]),
+    ]);
+  }
+
+  const metrics = [
+    {
+      title: "Total loans disbursed",
+      value: currencyTotals(
+        disbursed.map((loan) => ({ amount: loan.principal, currencyCode: loan.currency_code })),
+        settings.currencyCode,
+      ),
+      icon: Wallet,
+      tone: "positive",
+      foot: `${disbursed.length} loans disbursed`,
+    },
+    {
+      title: "Repayments received",
+      value: currencyTotals(repaymentAmounts, settings.currencyCode),
+      icon: CircleDollarSign,
+      tone: "info",
+      foot: "Total collected to date",
+    },
+    {
+      title: "Outstanding balance",
+      value: currencyTotals(
+        disbursed.map((loan) => ({
+          amount: loan.total_due - loan.paid,
+          currencyCode: loan.currency_code,
+        })),
+        settings.currencyCode,
+      ),
+      icon: HandCoins,
+      tone: "warning",
+      foot: `${loans.filter((loan) => ["Active", "Overdue"].includes(loan.status)).length} open loans`,
+    },
+    {
+      title: "Registered customers",
+      value: String(customers.length).padStart(2, "0"),
+      icon: Users,
+      tone: "positive",
+      foot: "Across your customer portfolio",
+    },
+  ];
+
+  return (
+    <>
+      <PageHeading
+        title="Portfolio overview"
+        description="A clear picture of your lending business, all in one place."
+      >
+        <Button variant="outline" onClick={exportPortfolio}>
+          <Download />
+          Export report
+        </Button>
+        {can(role, "loan") && (
+          <Button onClick={() => setForm(true)}>
+            <Plus />
+            New loan
+          </Button>
+        )}
+      </PageHeading>
+
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xs font-medium">Your portfolio at a glance</h2>
+        <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+          <CalendarDays size={13} />
+          {new Date(`${today}T00:00:00Z`).toLocaleDateString("en-GB", {
+            weekday: "short",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          })}
+          <span className="ml-2 h-1 w-1 rounded-full bg-positive" />
+          Live overview
+        </div>
+      </div>
+
+      <section className="metric-grid">
+        {metrics.map((item) => (
+          <article className="metric-card" key={item.title}>
+            <div className="flex items-center justify-between gap-2">
+              <h3>{item.title}</h3>
+              <span className={`metric-icon bg-${item.tone}-soft text-${item.tone}`}>
+                <item.icon size={16} />
+              </span>
+            </div>
+            <div className="metric-value">{item.value}</div>
+            <div className="metric-foot">
+              <ArrowUpRight size={12} className="text-positive" />
+              {item.foot}
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <div className="chart-grid">
+        <DashboardPerformance
+          loans={loans}
+          repayments={repayments}
+          today={today}
+          defaultCurrency={settings.currencyCode}
+        />
+
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>Loan status</h2>
+              <p>Where your portfolio stands</p>
+            </div>
+            <HandCoins size={17} className="text-muted-foreground" />
+          </div>
+          <div className="donut-wrap">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={
+                    statuses.some((status) => status.value)
+                      ? statuses
+                      : [{ name: "No loans", value: 1 }]
+                  }
+                  dataKey="value"
+                  innerRadius={61}
+                  outerRadius={78}
+                  paddingAngle={4}
+                  cornerRadius={3}
+                  stroke="none"
+                  startAngle={90}
+                  endAngle={-270}
+                >
+                  {statuses.map((status, index) => (
+                    <Cell key={status.name} fill={chartColors[index] ?? "var(--border)"} />
+                  ))}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="donut-center">
+              <strong>{loans.length}</strong>
+              <span>Total loans</span>
+            </div>
+          </div>
+          <div className="status-legend">
+            {statuses.map((status, index) => (
+              <div key={status.name}>
+                <span
+                  className={`h-2 w-2 rounded-sm ${
+                    index === 0
+                      ? "bg-primary"
+                      : index === 1
+                        ? "bg-warning"
+                        : index === 2
+                          ? "bg-info"
+                          : "bg-destructive"
+                  }`}
+                />
+                {status.name}
+                <b>{status.value}</b>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <div className="bottom-grid">
+        <section className="panel">
+          <div className="panel-head pb-5">
+            <div>
+              <h2>Recent loans</h2>
+              <p>The latest activity in your loan portfolio</p>
+            </div>
+            <Button variant="link" size="sm" asChild>
+              <Link to="/loans">
+                View all <ArrowRight />
+              </Link>
+            </Button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Loan amount</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {loans.slice(0, 5).map((loan, index) => (
+                  <tr key={loan.id}>
+                    <td>
+                      <Person
+                        name={
+                          customers.find((customer) => customer.id === loan.customer_id)?.name ??
+                          "Customer"
+                        }
+                        detail={loan.reference}
+                        index={index}
+                      />
+                    </td>
+                    <td className="font-medium">{currency(loan.principal, loan.currency_code)}</td>
+                    <td>
+                      <StatusBadge status={loan.status} />
+                    </td>
+                    <td>
+                      <Button variant="ghost" size="icon" asChild>
+                        <Link
+                          to="/loans"
+                          search={{ q: loan.reference }}
+                          aria-label={`View ${loan.reference}`}
+                        >
+                          <ArrowUpRight />
+                        </Link>
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!loans.length && <p className="empty">No loans yet.</p>}
+          </div>
+          <div className="border-t border-border px-5 py-3 text-[10px] text-muted-foreground">
+            Showing {Math.min(loans.length, 5)} of {loans.length} loans
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head pb-2">
+            <div>
+              <h2>Needs your attention</h2>
+              <p>Keep your lending operations moving</p>
+            </div>
+            <span className="status status-pending">
+              {pending.length + overdue.length + approved.length} items
+            </span>
+          </div>
+          {[
+            {
+              title: "Pending approvals",
+              description: `${pending.length} applications awaiting review`,
+              count: pending.length,
+              icon: Clock3,
+              tone: "warning",
+              status: "Pending",
+            },
+            {
+              title: "Overdue repayments",
+              description: `${overdue.length} loans require follow-up`,
+              count: overdue.length,
+              icon: TriangleAlert,
+              tone: "destructive",
+              status: "Overdue",
+            },
+            {
+              title: "Ready for disbursement",
+              description: `${approved.length} approved loans`,
+              count: approved.length,
+              icon: FileCheck2,
+              tone: "info",
+              status: "Approved",
+            },
+          ].map((item) => (
+            <Link to="/loans" search={{ status: item.status }} className="task" key={item.title}>
+              <span
+                className={`task-icon ${
+                  item.tone === "destructive"
+                    ? "bg-danger-soft text-destructive"
+                    : item.tone === "warning"
+                      ? "bg-warning-soft text-warning"
+                      : "bg-info-soft text-info"
+                }`}
+              >
+                <item.icon size={17} />
+              </span>
+              <div className="flex-1">
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+              </div>
+              <ArrowRight size={15} className="text-muted-foreground" />
+            </Link>
+          ))}
+          <div className="mx-5 mb-5 mt-4 flex items-center gap-2 rounded-md bg-accent px-3 py-3 text-[10px] text-primary">
+            <FileCheck2 size={14} />
+            Every transaction. A clear audit trail.
+          </div>
+        </section>
+      </div>
+      <LoanForm open={form} onOpenChange={setForm} />
+    </>
+  );
 }
