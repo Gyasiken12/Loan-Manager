@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { LayoutDashboard, Users, HandCoins, CircleDollarSign, ChartNoAxesCombined, ShieldCheck, Settings2, ChevronDown, Search, Bell, Menu, X, ArrowUpRight, LogOut, Landmark, CircleHelp, LockKeyhole } from 'lucide-react';
+import { LayoutDashboard, Users, HandCoins, CircleDollarSign, ChartNoAxesCombined, ShieldCheck, Settings2, Search, Bell, Menu, X, ArrowUpRight, LogOut, Landmark, CircleHelp, LockKeyhole } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { usePlms } from '@/lib/plms/store';
