@@ -166,6 +166,37 @@ export type Database = {
           },
         ]
       }
+      sms_log: {
+        Row: {
+          created_at: string
+          customer_id: string | null
+          detail: string
+          id: string
+          message: string
+          phone: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id?: string | null
+          detail?: string
+          id?: string
+          message: string
+          phone: string
+          status: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string | null
+          detail?: string
+          id?: string
+          message?: string
+          phone?: string
+          status?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           role: Database["public"]["Enums"]["app_role"]
@@ -187,6 +218,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_exists: { Args: Record<PropertyKey, never>; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
